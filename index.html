@@ -80,15 +80,31 @@ h1 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: c
 @media (max-width: 920px) { .main { grid-template-columns: minmax(0, 1fr); } }
 
 .mapcard { background: var(--surface); border: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.mapbox { width: 100%; display: flex; justify-content: center; }
-canvas#map { display: block; touch-action: none; cursor: crosshair; max-width: 100%; }
+.mapbox { width: 100%; overflow-x: auto; }
+canvas#map { display: block; margin: 0 auto; touch-action: none; cursor: crosshair; }
 canvas#map.editing { cursor: pointer; }
 .statusbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 14px; color: var(--muted); }
 .statusbar strong { color: var(--ink); }
-.editbanner {
-  background: var(--warn-bg); color: var(--warn); padding: 8px 12px; font-size: 14px; font-weight: 700;
-  border-left: 4px solid var(--warn);
+
+/* Plattenleiste für Lehrpersonen */
+.platebar { border: 2px solid var(--ink); background: var(--paper); padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.pb-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.pb-head strong { font-family: var(--font-display); font-size: 17px; }
+.pb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.pb-row > .eyebrow { width: 92px; flex: 0 0 auto; }
+.ptype {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px;
+  font: inherit; font-size: 12px; font-weight: 700; line-height: 1.15; padding: 6px 6px 5px;
+  background: var(--surface); color: var(--ink); border: 2px solid var(--line); cursor: pointer;
 }
+.ptype canvas { width: 40px; height: 40px; display: block; }
+.ptype .pt-glyph { width: 40px; height: 40px; display: grid; place-items: center; font-size: 24px; }
+.ptype[aria-pressed="true"] { border-color: var(--ink); background: var(--paper); box-shadow: inset 0 0 0 1px var(--ink); }
+.seg { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 10px; cursor: pointer; background: var(--surface); color: var(--ink); border: 2px solid var(--line); }
+.seg[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.seg:disabled { opacity: .4; cursor: default; }
+.rotval { font-family: var(--font-mono); font-size: 14px; min-width: 4ch; }
+.gridsize { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
 
 .panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .box { background: var(--surface); border: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -165,7 +181,39 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
 
   <div class="main">
     <section class="mapcard" aria-label="Karte">
-      <div class="editbanner" id="editBanner" hidden>Bearbeitungsmodus Strassennetz: Klicke in die Mitte einer Platte, um ihre Art zu wechseln. Klicke an einen Plattenrand, um dort eine Strasse an- oder auszuschalten.</div>
+      <div class="platebar" id="plateBar" hidden>
+        <div class="pb-head">
+          <strong>Strassennetz bearbeiten</strong>
+          <span class="note">Plattenart wählen, dann auf die Karte klicken. Taste R dreht die Platte.</span>
+        </div>
+        <div class="pb-row">
+          <span class="eyebrow">Plattenart</span>
+          <div class="pb-row" id="plateTypes" role="group" aria-label="Plattenart"></div>
+        </div>
+        <div class="pb-row">
+          <span class="eyebrow">Farbe</span>
+          <button class="seg" id="colGray" aria-pressed="true">Grau</button>
+          <button class="seg" id="colGreen" aria-pressed="false">Grün</button>
+          <span class="eyebrow" style="width:auto; margin-left:12px">Drehen</span>
+          <button class="seg" id="rotBtn">↻ 90° drehen</button>
+          <span class="rotval" id="rotVal">0°</span>
+        </div>
+        <div class="pb-row">
+          <span class="eyebrow">Raster</span>
+          <button class="seg" data-grow="top">+ oben</button>
+          <button class="seg" data-grow="bottom">+ unten</button>
+          <button class="seg" data-grow="left">+ links</button>
+          <button class="seg" data-grow="right">+ rechts</button>
+          <span class="gridsize" id="gridSize"></span>
+        </div>
+        <div class="pb-row">
+          <span class="eyebrow"></span>
+          <button class="seg" data-shrink="top">− oben</button>
+          <button class="seg" data-shrink="bottom">− unten</button>
+          <button class="seg" data-shrink="left">− links</button>
+          <button class="seg" data-shrink="right">− rechts</button>
+        </div>
+      </div>
       <div class="mapbox" id="mapbox"><canvas id="map" aria-label="Stadtplan mit Strassen und Bauzonen"></canvas></div>
       <div class="statusbar">
         <span id="hoverInfo">Fahre mit der Maus über die Karte.</span>
@@ -223,12 +271,13 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
 
       <details class="box teacher">
         <summary>Für Lehrpersonen</summary>
-        <p>Das Strassennetz wurde vom Foto abgezeichnet. Stimmt etwas nicht, kannst du es hier anpassen.</p>
+        <p>Das Strassennetz wurde vom Foto abgezeichnet. Hier kannst du Platten legen, drehen und entfernen und das Raster vergrössern.</p>
         <label class="check"><input type="checkbox" id="editToggle"> Strassennetz bearbeiten</label>
         <ul>
-          <li>Mitte einer Platte anklicken: keine Platte → graue Platte → grüne Platte → Fluss</li>
-          <li>Plattenrand anklicken: Strasse zu dieser Seite an/aus</li>
-          <li>Zwei Strassen über Eck ergeben eine Kurve. Das äussere Viertel der Kurve bleibt Bauland.</li>
+          <li>Über der Karte erscheint eine Leiste: Plattenart und Farbe wählen, mit «↻ 90° drehen» ausrichten, dann auf ein Plattenfeld klicken.</li>
+          <li>«Platte drehen» dreht eine schon gelegte Platte, «Entfernen» nimmt sie weg.</li>
+          <li>Mit «+ oben», «+ links» usw. kommt eine Plattenreihe (2 Felder) dazu.</li>
+          <li>Bei einer Kurve bleibt das äussere Viertel Bauland.</li>
         </ul>
         <div class="row">
           <button class="btn" id="resetRoadsBtn">Strassen wie auf dem Foto</button>
@@ -242,10 +291,14 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
 <script>
 (() => {
   "use strict";
-  // Strassennetz 16 × 18 Felder plus ringsum ein Rand von 2 Feldern (1 Platte)
-  const COLS = 20, ROWS = 22, PCOLS = COLS / 2, PROWS = ROWS / 2, BORDER = 1;
+  // Grösse in Feldern. Start: Strassennetz 16 × 18 Felder plus ringsum ein Rand von 2 Feldern (1 Platte).
+  // Lehrpersonen können das Raster plattenweise (2 Felder) vergrössern und verkleinern.
+  const DEF_COLS = 20, DEF_ROWS = 22, BORDER = 1, MAX_PLATES = 30, MIN_PLATES = 2;
+  let COLS = DEF_COLS, ROWS = DEF_ROWS, PCOLS = COLS / 2, PROWS = ROWS / 2;
+  function setDims(cols, rows) { COLS = cols; ROWS = rows; PCOLS = cols / 2; PROWS = rows / 2; }
   const STORE_KEY = "bauzonen-legocity-v1";
   const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const colName = c => (c >= 26 ? LETTERS[Math.floor(c / 26) - 1] : "") + LETTERS[c % 26];
 
   const ZONES = [
     { id: "wohn", name: "Wohnzone", color: "#f2c230", icon: "🏠",
@@ -285,17 +338,22 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     [3,8,"gray","NE"], [4,8,"gray","EWN"], [5,8,"gray","EWN"], [6,8,"gray","WN"]
   ];
 
-  function photoPlates() {
+  // ox/oy: wo die linke obere Platte vom Foto im aktuellen Raster liegt (verschiebt sich, wenn oben/links erweitert wird)
+  function photoPlates(ox = BORDER, oy = BORDER) {
     const p = Array.from({ length: PROWS }, () => Array(PCOLS).fill(null));
     for (const [c, r, base, conns] of PHOTO_PLATES) {
-      p[r + BORDER][c + BORDER] = { base, n: conns.includes("N"), e: conns.includes("E"), s: conns.includes("S"), w: conns.includes("W") };
+      const x = c + ox, y = r + oy;
+      if (x < 0 || y < 0 || x >= PCOLS || y >= PROWS) continue;
+      p[y][x] = { base, n: conns.includes("N"), e: conns.includes("E"), s: conns.includes("S"), w: conns.includes("W") };
     }
     return p;
   }
   const emptyZones = () => Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 
-  let state = { name: "Legostadt", plates: photoPlates(), zones: emptyZones() };
+  let state = { name: "Legostadt", plates: photoPlates(), zones: emptyZones(), ox: BORDER, oy: BORDER };
   let selZone = "wohn", tool = "paint", editMode = false, showIcons = true;
+  // Plattenleiste: Art, Farbe und Drehung (0–3, je 90° im Uhrzeigersinn)
+  let plateTool = "straight", plateColor = "gray", plateRot = 0;
   let undoStack = [];
   let hover = null;
 
@@ -316,7 +374,8 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     return "road";
   }
   const isLand = (c, r) => { const k = cellKind(c, r); return k === "floor" || k === "plate"; };
-  const cellName = (c, r) => LETTERS[c] + (r + 1);
+  const cellName = (c, r) => colName(c) + (r + 1);
+  const plateName = (pc, pr) => cellName(pc * 2, pr * 2) + "–" + cellName(pc * 2 + 1, pr * 2 + 1);
 
   function cleanZones() {
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!isLand(c, r)) state.zones[r][c] = null;
@@ -390,7 +449,7 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
       const p = state.plates[pr][pc];
       if (!p) continue;
       const x0 = pc * 2 * cs, y0 = pr * 2 * cs, S = 2 * cs;
-      if (p.base === "water") drawRiver(ctx, x0, y0, S);
+      if (p.base === "water") drawRiver(ctx, x0, y0, S, p.rot || 0);
       else if (connCount(p)) drawRoad(ctx, x0, y0, S, p);
     }
 
@@ -422,9 +481,16 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
       const [c, r] = opts.hover;
       ctx.lineWidth = 3;
       if (opts.edit) {
-        const pc = c >> 1, pr = r >> 1;
-        ctx.strokeStyle = "#1d5c88";
-        ctx.strokeRect(pc * 2 * cs + 1.5, pr * 2 * cs + 1.5, 2 * cs - 3, 2 * cs - 3);
+        const pc = c >> 1, pr = r >> 1, x0 = pc * 2 * cs, y0 = pr * 2 * cs, S = 2 * cs;
+        // Vorschau der Platte, die beim Klick gelegt wird
+        const ghost = plateTool === "rotate" ? (state.plates[pr][pc] && rotatedPlate(state.plates[pr][pc]))
+          : plateTool === "remove" ? null : newPlate();
+        ctx.save();
+        if (ghost) { ctx.globalAlpha = 0.75; drawPlate(ctx, x0, y0, S, ghost); }
+        else if (plateTool === "remove" && state.plates[pr][pc]) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(x0, y0, S, S); }
+        ctx.restore();
+        ctx.strokeStyle = plateTool === "remove" ? "#b3261e" : "#1d5c88";
+        ctx.strokeRect(x0 + 1.5, y0 + 1.5, S - 3, S - 3);
       } else if (isLand(c, r)) {
         ctx.strokeStyle = tool === "erase" ? "#ffffff" : "#111111";
         ctx.strokeRect(c * cs + 1.5, r * cs + 1.5, cs - 3, cs - 3);
@@ -438,7 +504,7 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
       ctx.fillStyle = T.muted;
       ctx.font = `500 ${Math.max(10, Math.round(cs * 0.36))}px "IBM Plex Mono", ui-monospace, monospace`;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      for (let c = 0; c < COLS; c++) ctx.fillText(LETTERS[c], ox + c * cs + cs / 2, oy - cs * 0.45);
+      for (let c = 0; c < COLS; c++) ctx.fillText(colName(c), ox + c * cs + cs / 2, oy - cs * 0.45);
       ctx.textAlign = "right";
       for (let r = 0; r < ROWS; r++) ctx.fillText(String(r + 1), ox - cs * 0.18, oy + r * cs + cs / 2);
       ctx.restore();
@@ -454,9 +520,20 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     }
   }
 
-  function drawRiver(ctx, x0, y0, S) {
+  // Ganze Platte mit Untergrund zeichnen (für Vorschau und Symbole der Plattenleiste)
+  function drawPlate(ctx, x0, y0, S, p) {
+    ctx.fillStyle = PLATE[p.base].base;
+    ctx.fillRect(x0, y0, S, S);
+    if (p.base === "water") drawRiver(ctx, x0, y0, S, p.rot || 0);
+    else if (connCount(p)) drawRoad(ctx, x0, y0, S, p);
+  }
+
+  function drawRiver(ctx, x0, y0, S, rot = 0) {
     ctx.save();
     ctx.beginPath(); ctx.rect(x0, y0, S, S); ctx.clip();
+    if (rot) {
+      ctx.translate(x0 + S / 2, y0 + S / 2); ctx.rotate(rot * Math.PI / 2); ctx.translate(-x0 - S / 2, -y0 - S / 2);
+    }
     ctx.fillStyle = "#2f7fc0";
     ctx.beginPath();
     ctx.moveTo(x0 + S * 0.18, y0);
@@ -571,7 +648,7 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     const avail = mapbox.clientWidth;
     const byW = (avail - 4) / (COLS + 0.9);
     const byH = (Math.max(window.innerHeight, 560) * 0.86) / (ROWS + 0.9);
-    CS = Math.max(14, Math.floor(Math.min(byW, byH, 54)));
+    CS = Math.max(12, Math.floor(Math.min(byW, byH, 54)));
     MARGIN = Math.round(CS * 0.9);
     const w = MARGIN + COLS * CS + 2, h = MARGIN + ROWS * CS + 2;
     const dpr = window.devicePixelRatio || 1;
@@ -598,12 +675,16 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     return { c, r, fx: x / CS, fy: y / CS };
   }
 
-  const snapshot = () => JSON.stringify({ plates: state.plates, zones: state.zones });
+  const snapshot = () => JSON.stringify({ cols: COLS, rows: ROWS, ox: state.ox, oy: state.oy, plates: state.plates, zones: state.zones });
   function pushUndo() { undoStack.push(snapshot()); if (undoStack.length > 60) undoStack.shift(); }
   function undo() {
     const s = undoStack.pop(); if (!s) return;
-    const o = JSON.parse(s); state.plates = o.plates; state.zones = o.zones;
+    const o = JSON.parse(s);
+    const resized = o.cols !== COLS || o.rows !== ROWS;
+    setDims(o.cols, o.rows);
+    Object.assign(state, { plates: o.plates, zones: o.zones, ox: o.ox, oy: o.oy });
     changed();
+    if (resized) resize();
   }
 
   function paintCell(c, r) {
@@ -635,37 +716,80 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     return out;
   }
 
+  // ---------- Platten legen (Lehrpersonen) ----------
+  // Anschlüsse in Grundstellung (0°); Drehen verschiebt sie im Uhrzeigersinn N → E → S → W
+  const PLATE_TYPES = [
+    { id: "straight", name: "Gerade", conns: "NS" },
+    { id: "curve", name: "Kurve", conns: "ES" },
+    { id: "tee", name: "T-Kreuzung", conns: "EWS" },
+    { id: "cross", name: "Kreuzung", conns: "NESW" },
+    { id: "plain", name: "Grundplatte", conns: "" },
+    { id: "water", name: "Fluss", conns: "" },
+    { id: "rotate", name: "Platte drehen", glyph: "↻" },
+    { id: "remove", name: "Entfernen", glyph: "✕" }
+  ];
+  const SIDES = ["n", "e", "s", "w"];
+  function rotatedPlate(p, times = 1) {
+    const q = { ...p };
+    if (p.base === "water") { q.rot = ((p.rot || 0) + times) % 4; return q; }
+    for (let i = 0; i < 4; i++) q[SIDES[(i + times) % 4]] = !!p[SIDES[i]];
+    return q;
+  }
+  function newPlate(typeId = plateTool) {
+    const t = PLATE_TYPES.find(x => x.id === typeId);
+    if (typeId === "water") return { base: "water", n: false, e: false, s: false, w: false, rot: plateRot % 2 };
+    const p = { base: plateColor };
+    for (const s of SIDES) p[s] = t.conns.includes(s.toUpperCase());
+    return rotatedPlate(p, plateRot);
+  }
+
   function editPlate(cell) {
-    const pc = cell.c >> 1, pr = cell.r >> 1;
-    const lx = cell.fx / 2 - pc, ly = cell.fy / 2 - pr;
-    const p = state.plates[pr][pc];
-    const edgeDist = { n: ly, s: 1 - ly, w: lx, e: 1 - lx };
-    const side = Object.entries(edgeDist).sort((a, b) => a[1] - b[1])[0];
+    const pc = cell.c >> 1, pr = cell.r >> 1, cur = state.plates[pr][pc];
+    let next;
+    if (plateTool === "remove") next = null;
+    else if (plateTool === "rotate") { if (!cur) return; next = rotatedPlate(cur); }
+    else next = newPlate();
+    if (JSON.stringify(cur) === JSON.stringify(next)) return;
     pushUndo();
-    if (side[1] < 0.22) {
-      const d = side[0];
-      const nb = { n: [0, -1, "s"], s: [0, 1, "n"], e: [1, 0, "w"], w: [-1, 0, "e"] }[d];
-      const cur = state.plates[pr][pc] || (state.plates[pr][pc] = { base: "gray", n: false, e: false, s: false, w: false });
-      if (cur.base === "water") cur.base = "gray";
-      const val = !cur[d]; cur[d] = val;
-      const qx = pc + nb[0], qy = pr + nb[1];
-      if (qx >= 0 && qy >= 0 && qx < PCOLS && qy < PROWS) {
-        let q = state.plates[qy][qx];
-        if (val && !q) q = state.plates[qy][qx] = { base: cur.base, n: false, e: false, s: false, w: false };
-        if (q) { if (q.base === "water" && val) q.base = cur.base; q[nb[2]] = val; }
-      }
-    } else {
-      const order = [null, "gray", "green", "water"];
-      const next = order[(order.indexOf(p ? p.base : null) + 1) % order.length];
-      if (!next) {
-        state.plates[pr][pc] = null;
-        const nbs = [[0, -1, "s"], [0, 1, "n"], [1, 0, "w"], [-1, 0, "e"]];
-        for (const [dx, dy, opp] of nbs) { const q = state.plates[pr + dy] && state.plates[pr + dy][pc + dx]; if (q) q[opp] = false; }
-      } else if (!p) state.plates[pr][pc] = { base: next, n: false, e: false, s: false, w: false };
-      else { p.base = next; if (next === "water") p.n = p.e = p.s = p.w = false; }
-    }
+    state.plates[pr][pc] = next;
     cleanZones();
     changed();
+  }
+
+  function describePlate(p) {
+    if (!p) return "keine Platte";
+    if (p.base === "water") return "Fluss";
+    const k = connCount(p), color = p.base === "green" ? "grün" : "grau";
+    const kind = k === 0 ? "Grundplatte" : k === 1 ? "Sackgasse" : isCurve(p) ? "Kurve" : k === 2 ? "Gerade" : k === 3 ? "T-Kreuzung" : "Kreuzung";
+    return `${kind}, ${color}`;
+  }
+
+  // ---------- Raster vergrössern / verkleinern ----------
+  const emptyRow = n => Array(n).fill(null);
+  function growGrid(side) {
+    if ((side === "top" || side === "bottom") ? PROWS >= MAX_PLATES : PCOLS >= MAX_PLATES) {
+      toast(`Mehr als ${MAX_PLATES} Platten pro Seite gehen nicht.`); return;
+    }
+    pushUndo();
+    const { plates, zones } = state;
+    if (side === "top") { plates.unshift(emptyRow(PCOLS)); zones.unshift(emptyRow(COLS), emptyRow(COLS)); state.oy++; setDims(COLS, ROWS + 2); }
+    if (side === "bottom") { plates.push(emptyRow(PCOLS)); zones.push(emptyRow(COLS), emptyRow(COLS)); setDims(COLS, ROWS + 2); }
+    if (side === "left") { plates.forEach(r => r.unshift(null)); zones.forEach(r => r.unshift(null, null)); state.ox++; setDims(COLS + 2, ROWS); }
+    if (side === "right") { plates.forEach(r => r.push(null)); zones.forEach(r => r.push(null, null)); setDims(COLS + 2, ROWS); }
+    changed(); resize();
+  }
+  function shrinkGrid(side) {
+    if ((side === "top" || side === "bottom") ? PROWS <= MIN_PLATES : PCOLS <= MIN_PLATES) {
+      toast("Kleiner geht das Raster nicht."); return;
+    }
+    pushUndo();
+    const { plates, zones } = state;
+    if (side === "top") { plates.shift(); zones.splice(0, 2); state.oy--; setDims(COLS, ROWS - 2); }
+    if (side === "bottom") { plates.pop(); zones.splice(-2, 2); setDims(COLS, ROWS - 2); }
+    if (side === "left") { plates.forEach(r => r.shift()); zones.forEach(r => r.splice(0, 2)); state.ox--; setDims(COLS - 2, ROWS); }
+    if (side === "right") { plates.forEach(r => r.pop()); zones.forEach(r => r.splice(-2, 2)); setDims(COLS - 2, ROWS); }
+    changed(); resize();
+    toast("Plattenreihe entfernt. Rückgängig ist möglich.");
   }
 
   let painting = false, last = null, strokeChanged = false;
@@ -702,6 +826,13 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     const el = document.getElementById("hoverInfo");
     if (!hover) { el.textContent = "Fahre mit der Maus über die Karte."; return; }
     const [c, r] = hover, kind = cellKind(c, r), z = state.zones[r][c];
+    if (editMode) {
+      const p = state.plates[r >> 1][c >> 1];
+      el.innerHTML = "";
+      const b = document.createElement("strong"); b.textContent = "Platte " + plateName(c >> 1, r >> 1);
+      el.append(b, document.createTextNode(" · " + describePlate(p)));
+      return;
+    }
     let what;
     if (kind === "road") what = "Strasse";
     else if (kind === "water") what = "Fluss";
@@ -792,6 +923,7 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     list.title = "F. = Felder. " + ZONES.map(z => `${z.name}: ${plates(n[z.id])} Platten`).join(", ");
 
     document.getElementById("undoBtn").disabled = undoStack.length === 0;
+    if (editMode) updatePlateBar();
     renderHints(n, land, zoned);
   }
 
@@ -862,19 +994,31 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     try { localStorage.setItem(STORE_KEY, JSON.stringify(exportData())); } catch (_) {}
   }
   function exportData() {
-    return { app: "bauzonen-legocity", version: 1, name: state.name, cols: COLS, rows: ROWS, plates: state.plates, zones: state.zones };
+    return { app: "bauzonen-legocity", version: 2, name: state.name, cols: COLS, rows: ROWS, ox: state.ox, oy: state.oy, plates: state.plates, zones: state.zones };
   }
   function importData(o) {
+    if (!o || o.app !== "bauzonen-legocity" || !Array.isArray(o.zones) || !Array.isArray(o.plates)) throw new Error("format");
     // Pläne aus der ersten Version (16 × 18 Felder, ohne Rand) bekommen den Rand dazu
-    if (o && o.app === "bauzonen-legocity" && o.cols === COLS - 4 && o.rows === ROWS - 4 && Array.isArray(o.zones) && Array.isArray(o.plates)) {
+    if (!(o.version >= 2) && o.cols === DEF_COLS - 4 && o.rows === DEF_ROWS - 4) {
       const pad = (rows, n, w) => [...Array(n).fill(null).map(() => Array(w).fill(null)),
         ...rows.map(row => [...Array(n).fill(null), ...row, ...Array(n).fill(null)]),
         ...Array(n).fill(null).map(() => Array(w).fill(null))];
-      o = { ...o, cols: COLS, rows: ROWS, zones: pad(o.zones, 2, COLS), plates: pad(o.plates, BORDER, PCOLS) };
+      o = { ...o, cols: DEF_COLS, rows: DEF_ROWS, zones: pad(o.zones, 2, DEF_COLS), plates: pad(o.plates, BORDER, DEF_COLS / 2) };
     }
-    if (!o || o.app !== "bauzonen-legocity" || o.cols !== COLS || o.rows !== ROWS) throw new Error("format");
-    if (!Array.isArray(o.zones) || o.zones.length !== ROWS || !Array.isArray(o.plates) || o.plates.length !== PROWS) throw new Error("format");
-    state.plates = o.plates.map(row => row.map(p => p ? { base: ["gray", "green", "water"].includes(p.base) ? p.base : "gray", n: !!p.n, e: !!p.e, s: !!p.s, w: !!p.w } : null));
+    const cols = o.cols, rows = o.rows;
+    const okSize = n => Number.isInteger(n) && n % 2 === 0 && n >= MIN_PLATES * 2 && n <= MAX_PLATES * 2;
+    if (!okSize(cols) || !okSize(rows)) throw new Error("format");
+    if (o.zones.length !== rows || o.zones.some(r => !Array.isArray(r) || r.length !== cols)) throw new Error("format");
+    if (o.plates.length !== rows / 2 || o.plates.some(r => !Array.isArray(r) || r.length !== cols / 2)) throw new Error("format");
+    setDims(cols, rows);
+    state.ox = Number.isInteger(o.ox) ? o.ox : BORDER;
+    state.oy = Number.isInteger(o.oy) ? o.oy : BORDER;
+    state.plates = o.plates.map(row => row.map(p => {
+      if (!p) return null;
+      const q = { base: ["gray", "green", "water"].includes(p.base) ? p.base : "gray", n: !!p.n, e: !!p.e, s: !!p.s, w: !!p.w };
+      if (q.base === "water") q.rot = [0, 1, 2, 3].includes(p.rot) ? p.rot : 0;
+      return q;
+    }));
     state.zones = o.zones.map(row => row.map(z => ZMAP[z] ? z : null));
     state.name = typeof o.name === "string" ? o.name.slice(0, 30) : "Legostadt";
     document.getElementById("cityName").value = state.name;
@@ -906,7 +1050,7 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
     const f = fileInput.files[0]; if (!f) return;
     const rd = new FileReader();
     rd.onload = () => {
-      try { pushUndo(); importData(JSON.parse(rd.result)); changed(); toast("Plan geöffnet."); }
+      try { pushUndo(); importData(JSON.parse(rd.result)); changed(); resize(); toast("Plan geöffnet."); }
       catch (_) { undoStack.pop(); toast("Diese Datei ist kein Zonenplan aus dieser App."); }
       fileInput.value = "";
     };
@@ -950,10 +1094,45 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
   document.getElementById("editToggle").onchange = e => {
     editMode = e.target.checked;
     canvas.classList.toggle("editing", editMode);
-    document.getElementById("editBanner").hidden = !editMode;
-    render();
+    document.getElementById("plateBar").hidden = !editMode;
+    updatePlateBar();
+    resize();
   };
-  document.getElementById("resetRoadsBtn").onclick = () => { pushUndo(); state.plates = photoPlates(); cleanZones(); changed(); toast("Strassennetz wie auf dem Foto."); };
+  document.getElementById("resetRoadsBtn").onclick = () => {
+    pushUndo(); state.plates = photoPlates(state.ox, state.oy); cleanZones(); changed(); toast("Strassennetz wie auf dem Foto.");
+  };
+
+  // Plattenleiste
+  const typeBox = document.getElementById("plateTypes");
+  for (const t of PLATE_TYPES) {
+    const b = document.createElement("button");
+    b.className = "ptype"; b.type = "button"; b.dataset.type = t.id;
+    if (t.glyph) { const g = document.createElement("span"); g.className = "pt-glyph"; g.textContent = t.glyph; b.append(g); }
+    else { const cv = document.createElement("canvas"); cv.width = 80; cv.height = 80; b.append(cv); }
+    b.append(document.createTextNode(t.name));
+    b.onclick = () => { plateTool = t.id; updatePlateBar(); };
+    typeBox.append(b);
+  }
+  function updatePlateBar() {
+    for (const b of typeBox.children) {
+      b.setAttribute("aria-pressed", String(b.dataset.type === plateTool));
+      const cv = b.querySelector("canvas");
+      if (cv) { const c2 = cv.getContext("2d"); c2.clearRect(0, 0, 80, 80); drawPlate(c2, 0, 0, 80, newPlate(b.dataset.type)); }
+    }
+    document.getElementById("colGray").setAttribute("aria-pressed", String(plateColor === "gray"));
+    document.getElementById("colGreen").setAttribute("aria-pressed", String(plateColor === "green"));
+    document.getElementById("rotVal").textContent = plateRot * 90 + "°";
+    document.getElementById("gridSize").textContent = `${PCOLS} × ${PROWS} Platten = ${COLS} × ${ROWS} Felder`;
+    for (const b of document.querySelectorAll("[data-grow]")) b.disabled = (b.dataset.grow === "top" || b.dataset.grow === "bottom") ? PROWS >= MAX_PLATES : PCOLS >= MAX_PLATES;
+    for (const b of document.querySelectorAll("[data-shrink]")) b.disabled = (b.dataset.shrink === "top" || b.dataset.shrink === "bottom") ? PROWS <= MIN_PLATES : PCOLS <= MIN_PLATES;
+    render();
+  }
+  const rotate = () => { plateRot = (plateRot + 1) % 4; if (plateTool === "rotate" || plateTool === "remove") plateTool = "straight"; updatePlateBar(); };
+  document.getElementById("rotBtn").onclick = rotate;
+  document.getElementById("colGray").onclick = () => { plateColor = "gray"; updatePlateBar(); };
+  document.getElementById("colGreen").onclick = () => { plateColor = "green"; updatePlateBar(); };
+  for (const b of document.querySelectorAll("[data-grow]")) b.onclick = () => growGrid(b.dataset.grow);
+  for (const b of document.querySelectorAll("[data-shrink]")) b.onclick = () => shrinkGrid(b.dataset.shrink);
   const clearBtn = document.getElementById("clearZonesBtn");
   clearBtn.onclick = () => {
     if (clearBtn.dataset.armed !== "1") {
@@ -972,10 +1151,11 @@ details.box > summary { cursor: pointer; font-family: var(--font-display); font-
 
   window.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && document.activeElement !== nameInput) { e.preventDefault(); undo(); }
+    else if (editMode && e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && document.activeElement !== nameInput) rotate();
   });
 
   // ---------- Start ----------
-  try { const s = localStorage.getItem(STORE_KEY); if (s) importData(JSON.parse(s)); } catch (_) { state = { name: "Legostadt", plates: photoPlates(), zones: emptyZones() }; }
+  try { const s = localStorage.getItem(STORE_KEY); if (s) importData(JSON.parse(s)); } catch (_) { setDims(DEF_COLS, DEF_ROWS); state = { name: "Legostadt", plates: photoPlates(), zones: emptyZones(), ox: BORDER, oy: BORDER }; }
   sizeName();
   new ResizeObserver(resize).observe(mapbox);
   window.addEventListener("resize", resize);
